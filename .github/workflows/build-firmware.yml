@@ -102,6 +102,8 @@ jobs:
           assert_not_set 'CONFIG_TARGET_MULTI_PROFILE'
           assert_not_set 'CONFIG_TARGET_airoha_an7583'
           assert_cfg 'CONFIG_KERNEL_DEBUG_INFO_BTF=y'
+          assert_cfg 'CONFIG_PACKAGE_luci=y'
+          assert_not_set 'CONFIG_PACKAGE_luci-ssl'
           assert_cfg 'CONFIG_PACKAGE_luci-app-airoha-npu=y'
           assert_cfg 'CONFIG_PACKAGE_luci-theme-argon=y'
           assert_cfg 'CONFIG_PACKAGE_luci-app-tailscale-ng=y'
@@ -157,6 +159,7 @@ jobs:
           cat << 'NOTES' > release_notes.md
           ### OpenONU XG-040G-MD UBI 定制固件
           - 目标：Nokia XG-040G-MD (Airoha AN7581)，仅标准 UBI `.itb`
+          - 登录：http://192.168.1.1（HTTP，root 无密码）
           - 内核：Linux 7.4，保留 eBPF/BTF、kprobes、cgroup2、XDP
           - 保留：Airoha NPU 状态插件、PON/IPTV、FullCone NAT、USB3 存储、WireGuard/Tailscale、常用底层模块
           - 新增：Argon 主题、Tailscale NG、上网时间控制、KMS(vlmcsd)、WOL、SmartDNS、NATMap、ghboost、RTP2HTTPD、TTYD、DDNS(DNSPod/Cloudflare/阿里云)

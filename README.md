@@ -2,6 +2,11 @@
 
 基于 [OpenONU/OpenONU](https://github.com/OpenONU/OpenONU) 上游裁剪定制，**仅编译 Nokia XG-040G-MD 标准 UBI 固件（`.itb`）**。
 
+## 登录
+
+- 管理地址：**http://192.168.1.1**（HTTP，非 HTTPS）
+- 用户名：`root`，默认**无密码**（首次登录后请立即设置密码）
+
 ## 云编译
 
 - 工作流：[`.github/workflows/build-firmware.yml`](.github/workflows/build-firmware.yml)
