@@ -19,6 +19,6 @@ src-git video https://github.com/openwrt/video.git
 #
 # The following multi-package repos work fine as feeds:
 # Third-party LuCI apps (pinned for reproducibility)
-src-git timecontrol https://github.com/gaobin89/luci-app-timecontrol.git^js
-src-git ghboost https://github.com/wzdddyy/luci-app-ghboost.git
-src-git rtp2httpd https://github.com/stackia/rtp2httpd.git
+src-git timecontrol https://github.com/gaobin89/luci-app-timecontrol.git^686cb8070863752b1b1e2bbb013be5e2e994060f
+src-git ghboost https://github.com/wzdddyy/luci-app-ghboost.git^9740d2bb30a498e0d7558100c74970b5e4f6bf34
+src-git rtp2httpd https://github.com/stackia/rtp2httpd.git^0f998e7e637ce4b182b28967a24273731966457b

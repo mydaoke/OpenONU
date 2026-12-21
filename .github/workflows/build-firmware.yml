@@ -55,7 +55,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     needs: check-upstream
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || needs.check-upstream.outputs.changed == 'true'
+    if: github.event_name != 'schedule' || needs.check-upstream.outputs.changed == 'true'
     steps:
       - name: 清理磁盘空间
         run: |
@@ -108,6 +108,18 @@ jobs:
           restore-keys: |
             ccache-${{ runner.os }}-${{ hashFiles('configs/*.config', 'configs/kernel-7.4.config') }}-
             ccache-${{ runner.os }}-
+
+      - name: 清理旧 feeds 残留
+        run: |
+          if [ -d feeds ]; then
+            awk '/^src-/ {print $2}' feeds.conf.default | sort -u > /tmp/feed_names
+            for d in feeds/*; do
+              [ -e "$d" ] || continue
+              name=$(basename "$d")
+              base=${name%%.*}
+              grep -qx "$base" /tmp/feed_names || rm -rf "$d"
+            done
+          fi
 
       - name: 更新软件源、打补丁并安装
         run: |
