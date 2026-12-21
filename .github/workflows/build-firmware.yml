@@ -10,6 +10,9 @@ concurrency:
   group: build-xg040gmd-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: write
+
 jobs:
   check-upstream:
     name: Check upstream for new commits
@@ -46,6 +49,7 @@ jobs:
   build:
     name: Build XG-040G-MD UBI .itb
     runs-on: ubuntu-24.04
+    timeout-minutes: 360
     needs: check-upstream
     if: github.event_name == 'workflow_dispatch' || needs.check-upstream.outputs.changed == 'true'
     steps:
@@ -79,6 +83,9 @@ jobs:
           python3 scripts/patch-feeds.py --strict
           ./scripts/feeds update -i
           ./scripts/feeds install -a
+          if [ -f feeds/packages/lang/rust/Makefile ]; then
+            sed -i 's/download-ci-llvm=true/download-ci-llvm=if-unchanged/g' feeds/packages/lang/rust/Makefile
+          fi
 
       - name: Configure XG-040G-MD UBI only
         run: |
@@ -98,10 +105,13 @@ jobs:
           assert_not_set() { grep -q "^# $1 is not set$" .config || ! grep -q "^$1=" .config || { echo "UNEXPECTED ENABLED CONFIG: $1"; grep "$1" .config || true; exit 1; }; }
           assert_cfg 'CONFIG_TESTING_KERNEL=y'
           assert_cfg 'CONFIG_TARGET_airoha_an7581=y'
+          assert_cfg 'CONFIG_TARGET_MULTI_PROFILE=y'
+          assert_cfg 'CONFIG_TARGET_PER_DEVICE_ROOTFS=y'
           assert_cfg 'CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_nokia_xg-040g-md-ubi=y'
-          assert_not_set 'CONFIG_TARGET_MULTI_PROFILE'
           assert_not_set 'CONFIG_TARGET_airoha_an7583'
           assert_cfg 'CONFIG_KERNEL_DEBUG_INFO_BTF=y'
+          assert_cfg 'CONFIG_PACKAGE_bpftool-minimal=y'
+          assert_cfg 'CONFIG_PACKAGE_airoha-en7581-npu-firmware=y'
           assert_cfg 'CONFIG_PACKAGE_luci=y'
           assert_not_set 'CONFIG_PACKAGE_luci-ssl'
           assert_cfg 'CONFIG_PACKAGE_luci-app-airoha-npu=y'
