@@ -1,0 +1,24 @@
+# Custom firmware feeds for Nokia XG-040G-MD (Airoha AN7581)
+# Based on OpenONU/OpenONU — Airoha only; RTL9617C platform removed.
+# Core OpenWrt feeds
+src-git packages https://git.openwrt.org/feed/packages.git
+src-git luci https://git.openwrt.org/project/luci.git
+src-git routing https://git.openwrt.org/feed/routing.git
+src-git telephony https://git.openwrt.org/feed/telephony.git
+src-git video https://github.com/openwrt/video.git
+#src-git targets https://github.com/openwrt/targets.git
+#src-git oldpackages http://git.openwrt.org/packages.git
+#src-link custom /usr/src/openwrt/custom-feed
+
+# vlmcsd (KMS server) and luci-app-vlmcsd are vendored in package/ (from
+# ImmortalWrt, pinned commit) to avoid pulling in the entire conflicting feed.
+
+# Third-party LuCI apps / themes (pinned for reproducibility)
+src-git argon https://github.com/jerrykuku/luci-theme-argon.git^v3.2.2
+src-git tailscaleng https://github.com/vad-b/luci-app-tailscale-ng.git^v0.1.3
+src-git timecontrol https://github.com/gaobin89/luci-app-timecontrol.git^js
+src-git ghboost https://github.com/wzdddyy/luci-app-ghboost.git
+src-git rtp2httpd https://github.com/stackia/rtp2httpd.git
+
+# Airoha SoC status plugin (NPU / CPU / Frame Engine) — pinned commit
+src-git airoha_npu https://github.com/rchen14b/luci-app-airoha-npu.git^561263eb624912cd427f3f4a09f3994a76f2ec6a
