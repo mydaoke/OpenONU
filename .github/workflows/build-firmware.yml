@@ -1,9 +1,10 @@
-name: Build OpenONU XG-040G-MD UBI (Linux 7.4)
+name: 编译 OpenONU XG-040G-MD UBI 固件 (Linux 7.4)
 
 on:
   workflow_dispatch:
+  workflow_call:
   schedule:
-    # 北京时间每周一 03:00 = UTC 周日 19:00; check upstream and build on new commits
+    # 北京时间每周一 03:00 = UTC 周日 19:00，检查上游有新提交才编译
     - cron: '0 19 * * 0'
 
 concurrency:
@@ -13,24 +14,27 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  CCACHE_MAXSIZE: 2G
+
 jobs:
   check-upstream:
-    name: Check upstream for new commits
+    name: 检查上游更新
     runs-on: ubuntu-24.04
     outputs:
       upstream_sha: ${{ steps.check.outputs.sha }}
       changed: ${{ steps.check.outputs.changed }}
     steps:
-      - name: Checkout
+      - name: 检出仓库
         uses: actions/checkout@v6
-      - name: Compare upstream HEAD with last built SHA
+      - name: 对比上游最新提交与上次编译记录
         id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           SHA=$(git ls-remote https://github.com/OpenONU/OpenONU.git refs/heads/main | awk '{print $1}')
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          # Read the upstream SHA recorded in the newest release asset, if any
+          # 读取最新 Release 里记录的 upstream-sha.txt
           OLD=$(gh api repos/${{ github.repository }}/releases/latest \
             -q '.assets[] | select(.name=="upstream-sha.txt") | .url' 2>/dev/null | head -n1 || true)
           if [ -n "$OLD" ]; then
@@ -40,32 +44,33 @@ jobs:
           fi
           if [ "$SHA" != "$PREV" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "New upstream commit: $SHA (was $PREV)"
+            echo "上游有新提交: $SHA（上次: $PREV）"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No upstream change: $SHA"
+            echo "上游无更新: $SHA"
           fi
 
   build:
-    name: Build XG-040G-MD UBI .itb
+    name: 编译 XG-040G-MD UBI 固件
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     needs: check-upstream
-    if: github.event_name == 'workflow_dispatch' || needs.check-upstream.outputs.changed == 'true'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || needs.check-upstream.outputs.changed == 'true'
     steps:
-      - name: Free disk space on runner
+      - name: 清理磁盘空间
         run: |
           df -h
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
             /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
             /usr/local/share/powershell /usr/local/share/chromium
           sudo docker image prune --all --force || true
+          sudo apt-get clean
           df -h
 
-      - name: Checkout repository
+      - name: 检出仓库
         uses: actions/checkout@v6
 
-      - name: Install build dependencies (OpenWrt + Clang/LLVM + BTF)
+      - name: 安装编译依赖（OpenWrt + Clang/LLVM + BTF）
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -77,7 +82,34 @@ jobs:
           clang --version
           pahole --version || true
 
-      - name: Update, patch, and install feeds
+      - name: 缓存 feeds（软件源仓库）
+        uses: actions/cache@v4
+        with:
+          path: feeds
+          key: feeds-${{ runner.os }}-${{ hashFiles('feeds.conf.default') }}-${{ github.run_number }}
+          restore-keys: |
+            feeds-${{ runner.os }}-${{ hashFiles('feeds.conf.default') }}-
+            feeds-${{ runner.os }}-
+
+      - name: 缓存 dl（源码包下载）
+        uses: actions/cache@v4
+        with:
+          path: dl
+          key: dl-${{ runner.os }}-${{ hashFiles('feeds.conf.default') }}-${{ github.run_number }}
+          restore-keys: |
+            dl-${{ runner.os }}-${{ hashFiles('feeds.conf.default') }}-
+            dl-${{ runner.os }}-
+
+      - name: 缓存 ccache（编译缓存）
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ runner.os }}-${{ hashFiles('configs/*.config', 'configs/kernel-7.4.config') }}-${{ github.run_number }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ hashFiles('configs/*.config', 'configs/kernel-7.4.config') }}-
+            ccache-${{ runner.os }}-
+
+      - name: 更新软件源、打补丁并安装
         run: |
           ./scripts/feeds update -a
           python3 scripts/patch-feeds.py --strict
@@ -87,7 +119,7 @@ jobs:
             sed -i 's/download-ci-llvm=true/download-ci-llvm=if-unchanged/g' feeds/packages/lang/rust/Makefile
           fi
 
-      - name: Configure XG-040G-MD UBI only
+      - name: 配置 XG-040G-MD UBI（仅此一款）
         run: |
           sed -i '/^[[:space:]]*ARTIFACT\//d; /^[[:space:]]*ARTIFACTS[[:space:]]*:=/d' \
             target/linux/airoha/image/an7581.mk
@@ -97,12 +129,12 @@ jobs:
             cat configs/kernel-7.4.config
           } > .config
           make defconfig
-          # keep uboot-envtools, drop boot artifacts
+          # 保留 uboot-envtools，去掉 boot 产物
           sed -i -E 's/^(CONFIG_PACKAGE_(uboot-airoha|arm-trusted-firmware|trusted-firmware-a)[^=]*)=.*/# \1 is not set/' .config
           make defconfig
 
-          assert_cfg() { grep -q "^$1$" .config || { echo "MISSING CONFIG: $1"; grep "${1%%=*}" .config || true; exit 1; }; }
-          assert_not_set() { grep -q "^# $1 is not set$" .config || ! grep -q "^$1=" .config || { echo "UNEXPECTED ENABLED CONFIG: $1"; grep "$1" .config || true; exit 1; }; }
+          assert_cfg() { grep -q "^$1$" .config || { echo "缺少配置: $1"; grep "${1%%=*}" .config || true; exit 1; }; }
+          assert_not_set() { grep -q "^# $1 is not set$" .config || ! grep -q "^$1=" .config || { echo "不应启用却启用了: $1"; grep "$1" .config || true; exit 1; }; }
           assert_cfg 'CONFIG_TESTING_KERNEL=y'
           assert_cfg 'CONFIG_TARGET_airoha_an7581=y'
           assert_cfg 'CONFIG_TARGET_MULTI_PROFILE=y'
@@ -134,34 +166,34 @@ jobs:
           assert_not_set 'CONFIG_PACKAGE_xray-core'
           assert_not_set 'CONFIG_PACKAGE_samba4-server'
 
-          echo "=== Verified key config ==="
+          echo "=== 关键配置核对 ==="
           grep -E '^(CONFIG_TARGET_airoha_an7581|CONFIG_KERNEL_DEBUG_INFO_BTF|CONFIG_PACKAGE_luci-app-airoha-npu|CONFIG_PACKAGE_luci-theme-argon|CONFIG_PACKAGE_tailscale=|CONFIG_PACKAGE_vlmcsd|CONFIG_PACKAGE_smartdns|CONFIG_PACKAGE_natmap|CONFIG_PACKAGE_rtp2httpd|CONFIG_PACKAGE_ddns-scripts-aliyun)' .config
 
-      - name: Download source packages
+      - name: 下载源码包
         run: |
           make download -j8 || make download -j1 V=s
           find dl -size -1024c -exec ls -l {} \;
 
-      - name: Compile firmware
+      - name: 编译固件
         run: |
           env -u CI -u GITHUB_ACTIONS make -j$(nproc) || env -u CI -u GITHUB_ACTIONS make -j1 V=s
           df -h
 
-      - name: Collect .itb UBI firmware image
+      - name: 收集 .itb UBI 固件
         run: |
           mkdir -p release_out
           find bin/targets/airoha/an7581 -maxdepth 1 -type f -name '*.itb' -exec cp -v {} release_out/ \;
           ls -lh release_out/
           test -n "$(ls -A release_out/*.itb 2>/dev/null)"
 
-      - name: Save upstream SHA
+      - name: 记录上游提交 SHA
         run: echo "${{ needs.check-upstream.outputs.upstream_sha }}" > upstream-sha.txt
 
-      - name: Generate SHA256SUMS
+      - name: 生成 SHA256 校验文件
         working-directory: release_out
         run: sha256sum *.itb > SHA256SUMS.txt && cat SHA256SUMS.txt
 
-      - name: Publish GitHub Release
+      - name: 发布 GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -179,7 +211,7 @@ jobs:
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "XG-040G-MD UBI - $(date -u +%Y-%m-%d)" --notes-file release_notes.md
 
-      - name: Keep latest 3 releases only
+      - name: 仅保留最近 3 个 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -187,6 +219,6 @@ jobs:
             -q '.[] | [.created_at, .tag_name] | @tsv' | sort -r | tail -n +4 | cut -f2 | \
           while read -r tag; do
             [ -n "$tag" ] || continue
-            echo "Deleting old release: $tag"
+            echo "删除旧 Release: $tag"
             gh release delete "$tag" --repo "${{ github.repository }}" --yes --cleanup-tag || true
           done
