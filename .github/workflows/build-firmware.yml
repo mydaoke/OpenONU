@@ -117,13 +117,24 @@ jobs:
               [ -e "$d" ] || continue
               name=$(basename "$d")
               base=${name%%.*}
-              grep -qx "$base" /tmp/feed_names || rm -rf "$d"
+              if ! grep -qx "$base" /tmp/feed_names; then
+                rm -rf "$d"
+              elif [ -d "$d/.git" ]; then
+                # 缓存里可能残留上次 patch-feeds 的本地修改，
+                # git pull --ff-only 会因本地改动与上游冲突而失败，先还原干净
+                git -C "$d" reset --hard HEAD >/dev/null 2>&1 || true
+                git -C "$d" clean -fd >/dev/null 2>&1 || true
+              fi
             done
           fi
 
       - name: 更新软件源、打补丁并安装
         run: |
-          ./scripts/feeds update -a
+          ./scripts/feeds update -a || {
+            echo "feeds 更新失败，清空 feeds 缓存后重试"
+            rm -rf feeds
+            ./scripts/feeds update -a
+          }
           python3 scripts/patch-feeds.py --strict
           ./scripts/feeds update -i
           ./scripts/feeds install -a
